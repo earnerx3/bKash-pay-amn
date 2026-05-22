@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Bkash Pay - Admin Panel</title>
+    
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore-compat.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    
+    <style>
+        :root {
+            --bkash-pink: #E2136E; 
+            --bg-color: #F4F5F7;
+            --success: #00d26a;
+            --danger: #FF3B30;
+            --warning: #FF9500;
+            --text-main: #1C1C1E;
+            --text-muted: #8E8E93;
+            --card-bg: #FFFFFF;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif; }
+        body { background-color: var(--bg-color); color: var(--text-main); -webkit-tap-highlight-color: transparent; }
+
+        /* --- LOGIN SCREEN --- */
+        #loginScreen {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: var(--bg-color); display: flex; flex-direction: column;
+            justify-content: center; align-items: center; z-index: 9999; padding: 20px;
+        }
+        .login-box {
+            background: var(--card-bg); padding: 30px; border-radius: 24px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.05); width: 100%; max-width: 400px; text-align: center;
+        }
+        .login-input {
+            width: 100%; padding: 16px; border: 2px solid #E5E5EA; border-radius: 16px;
+            font-size: 20px; text-align: center; margin: 20px 0; outline: none; transition: 0.3s;
+            letter-spacing: 4px; font-weight: bold;
+        }
+        .login-input:focus { border-color: var(--bkash-pink); }
+
+        /* --- ADMIN HEADER --- */
+        .admin-header {
+            background: linear-gradient(135deg, #1C1C1E, #2C2C2E); color: white;
+            padding: 20px 20px 40px 20px; border-bottom-left-radius: 30px; border-bottom-right-radius: 30px;
+            display: flex; justify-content: space-between; align-items: center; box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+        .admin-title { font-size: 20px; font-weight: 900; letter-spacing: 0.5px;}
+        .logout-btn { background: rgba(255,255,255,0.1); border: none; color: white; padding: 8px 16px; border-radius: 12px; font-weight: bold; cursor: pointer; transition: 0.2s;}
+        .logout-btn:active { transform: scale(0.9); }
+
+        /* --- MAIN DASHBOARD --- */
+        #adminDashboard { display: none; padding-bottom: 80px; }
+        .main-container { margin-top: -25px; padding: 0 16px; }
+
+        /* STATS GRID */
+        .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 24px; }
+        .stat-card {
+            background: var(--card-bg); padding: 16px; border-radius: 20px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.03); border: 1px solid rgba(0,0,0,0.02);
+            display: flex; flex-direction: column; gap: 8px;
+        }
+        .stat-icon { width: 36px; height: 36px; border-radius: 10px; display: flex; justify-content: center; align-items: center; font-size: 16px; }
+        .stat-value { font-size: 22px; font-weight: 900; color: var(--text-main); }
+        .stat-title { font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; }
+
+        /* TABS */
+        .tab-container { display: flex; gap: 10px; margin-bottom: 20px; overflow-x: auto; padding-bottom: 5px; scrollbar-width: none;}
+        .tab-btn {
+            background: #E5E5EA; border: none; padding: 12px 20px; border-radius: 14px;
+            font-size: 13px; font-weight: 800; color: var(--text-muted); cursor: pointer; white-space: nowrap; transition: 0.2s;
+        }
+        .tab-btn.active { background: var(--bkash-pink); color: white; box-shadow: 0 4px 10px rgba(226, 19, 110, 0.3); }
+
+        /* LIST ITEMS */
+        .tab-content { display: none; }
+        .tab-content.active { display: block; animation: fadeIn 0.3s ease; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        .req-card {
+            background: var(--card-bg); padding: 16px; border-radius: 20px; margin-bottom: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.03); border: 1px solid rgba(0,0,0,0.02);
+        }
+        .req-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; border-bottom: 1px dashed #E5E5EA; padding-bottom: 10px;}
+        .req-id { font-size: 11px; font-family: monospace; background: #F0F2F5; padding: 4px 8px; border-radius: 6px; font-weight: bold; color: var(--text-muted);}
+        .req-amount { font-size: 18px; font-weight: 900; color: var(--bkash-pink); }
+        .req-amount.success { color: var(--success); }
+        
+        .req-info { font-size: 13px; font-weight: 600; color: #444; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center;}
+        .req-info span { color: var(--text-muted); }
+
+        .action-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 15px; }
+        .btn-act { padding: 12px; border: none; border-radius: 12px; font-weight: 800; font-size: 13px; cursor: pointer; color: white; transition: 0.2s;}
+        .btn-act:active { transform: scale(0.95); }
+        .btn-approve { background: var(--success); box-shadow: 0 4px 10px rgba(0, 210, 106, 0.2);}
+        .btn-reject { background: var(--danger); box-shadow: 0 4px 10px rgba(255, 59, 48, 0.2);}
+
+        /* ENHANCED USER LIST DESIGN */
+        .user-card {
+            background: var(--card-bg); padding: 14px 16px; border-radius: 16px; margin-bottom: 10px;
+            display: flex; align-items: center; justify-content: space-between;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.02); border: 1px solid #F0F2F5;
+        }
+        .user-profile { display: flex; align-items: center; gap: 12px; }
+        .user-avatar { width: 40px; height: 40px; border-radius: 50%; background: #E5E5EA; display: flex; justify-content: center; align-items: center; overflow: hidden; color: var(--text-muted);}
+        .user-avatar img { width: 100%; height: 100%; object-fit: cover; }
+        .user-name { font-weight: 800; font-size: 14px; color: var(--text-main); margin-bottom: 2px;}
+        .user-id { font-size: 10px; font-weight: 700; color: var(--text-muted); font-family: monospace; background: #F0F2F5; padding: 2px 6px; border-radius: 4px;}
+        
+        .user-balances { text-align: right; }
+        .bal-badge { font-size: 11px; font-weight: 800; padding: 4px 8px; border-radius: 8px; margin-bottom: 4px; display: inline-block;}
+        .bal-earn { background: #E8F8ED; color: var(--success); }
+        .bal-dep { background: #FFF0F5; color: var(--bkash-pink); }
+
+        /* GENERAL BUTTON */
+        .btn-primary { background: var(--bkash-pink); color: white; width: 100%; padding: 16px; border: none; border-radius: 16px; font-size: 16px; font-weight: 900; cursor: pointer; box-shadow: 0 4px 15px rgba(226, 19, 110, 0.3);}
+        .btn-primary:active { transform: scale(0.98); box-shadow: none; }
+    </style>
+</head>
+<body>
+
+    <!-- Login Screen -->
+    <div id="loginScreen">
+        <div class="login-box">
+            <div style="width: 60px; height: 60px; background: #FFF0F5; color: var(--bkash-pink); border-radius: 16px; display: flex; align-items: center; justify-content: center; font-size: 28px; margin: 0 auto 16px auto;">
+                <i class="fa-solid fa-lock"></i>
+            </div>
+            <h2 style="font-weight: 900; margin-bottom: 8px;">Admin Login</h2>
+            <p style="font-size: 12px; color: var(--text-muted); font-weight: 600;">সিকিউরিটি পিন দিন</p>
+            
+            <input type="password" id="adminPin" class="login-input" placeholder="••••••" maxlength="6">
+            <button class="btn-primary" onclick="verifyLogin()">লগিন করুন</button>
+        </div>
+    </div>
+
+    <!-- Admin Dashboard -->
+    <div id="adminDashboard">
+        <div class="admin-header">
+            <div class="admin-title"><i class="fa-solid fa-shield-halved" style="color:var(--bkash-pink); margin-right:8px;"></i> কন্ট্রোল প্যানেল</div>
+            <button class="logout-btn" onclick="logout()"><i class="fa-solid fa-power-off"></i></button>
+        </div>
+
+        <div class="main-container">
+            <!-- Stats -->
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-icon" style="background: #E8F8ED; color: var(--success);"><i class="fa-solid fa-users"></i></div>
+                    <div class="stat-value" id="totalUsers">0</div>
+                    <div class="stat-title">মোট ইউজার</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon" style="background: #FFF0F5; color: var(--bkash-pink);"><i class="fa-solid fa-rocket"></i></div>
+                    <div class="stat-value" id="totalCampaigns">0</div>
+                    <div class="stat-title">লাইভ ক্যাম্পেইন</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon" style="background: #FFF9E6; color: var(--warning);"><i class="fa-solid fa-download"></i></div>
+                    <div class="stat-value" id="pendingDepositsCount">0</div>
+                    <div class="stat-title">পেন্ডিং ডিপোজিট</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon" style="background: #E5F0FF; color: var(--tg-blue);"><i class="fa-solid fa-upload"></i></div>
+                    <div class="stat-value" id="pendingWithdrawalsCount">0</div>
+                    <div class="stat-title">পেন্ডিং উইথড্র</div>
+                </div>
+            </div>
+
+            <!-- Tabs -->
+            <div class="tab-container">
+                <button class="tab-btn active" onclick="switchTab('withdrawals', this)"><i class="fa-solid fa-upload"></i> উইথড্র রিকোয়েস্ট</button>
+                <button class="tab-btn" onclick="switchTab('deposits', this)"><i class="fa-solid fa-download"></i> ডিপোজিট রিকোয়েস্ট</button>
+                <button class="tab-btn" onclick="switchTab('users', this)"><i class="fa-solid fa-users"></i> ইউজার লিস্ট</button>
+            </div>
+
+            <!-- Withdrawals Content -->
+            <div id="withdrawals" class="tab-content active">
+                <div id="withdrawList">
+                    <div style="text-align: center; color: var(--text-muted); padding: 30px; font-weight: bold; font-size: 13px;">লোড হচ্ছে...</div>
+                </div>
+            </div>
+
+            <!-- Deposits Content -->
+            <div id="deposits" class="tab-content">
+                <div id="depositList">
+                    <div style="text-align: center; color: var(--text-muted); padding: 30px; font-weight: bold; font-size: 13px;">লোড হচ্ছে...</div>
+                </div>
+            </div>
+
+            <!-- Users Content -->
+            <div id="users" class="tab-content">
+                <div id="userList">
+                    <div style="text-align: center; color: var(--text-muted); padding: 30px; font-weight: bold; font-size: 13px;">লোড হচ্ছে...</div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // --- Firebase Config ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyAolXMVYn7nLGUz4krYCHHgkBgkBRH4Djk",
+            authDomain: "earnerx-506e1.firebaseapp.com",
+            databaseURL: "https://earnerx-506e1-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "earnerx-506e1",
+            storageBucket: "earnerx-506e1.firebasestorage.app",
+            messagingSenderId: "868867404959",
+            appId: "1:868867404959:web:c98447df696a9877bf5eaa"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        // --- Admin Authentication ---
+        const ADMIN_PIN = "123456"; 
+
+        window.onload = () => {
+            if(localStorage.getItem('admin_logged_in') === 'true') {
+                showDashboard();
+            }
+        };
+
+        function verifyLogin() {
+            const pin = document.getElementById('adminPin').value;
+            if(pin === ADMIN_PIN) {
+                localStorage.setItem('admin_logged_in', 'true');
+                showDashboard();
+            } else {
+                Swal.fire({ title: "ভুল পিন", text: "সঠিক অ্যাডমিন পিন প্রদান করুন", icon: "error", confirmButtonColor: "#E2136E" });
+            }
+        }
+
+        function logout() {
+            localStorage.removeItem('admin_logged_in');
+            document.getElementById('adminDashboard').style.display = 'none';
+            document.getElementById('loginScreen').style.display = 'flex';
+            document.getElementById('adminPin').value = '';
+        }
+
+        function showDashboard() {
+            document.getElementById('loginScreen').style.display = 'none';
+            document.getElementById('adminDashboard').style.display = 'block';
+            loadDashboardData();
+        }
+
+        function switchTab(tabId, btn) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+            
+            document.getElementById(tabId).classList.add('active');
+            btn.classList.add('active');
+        }
+
+        function formatMoney(num) { return parseFloat(num || 0).toFixed(2); }
+
+        // --- Fetch Data ---
+        function loadDashboardData() {
+            db.collection('users').onSnapshot(snap => {
+                document.getElementById('totalUsers').innerText = snap.size;
+                renderUserList(snap);
+            }, error => {
+                console.error("Error loading users:", error);
+            });
+
+            db.collection('campaigns').where('status', '==', 'active').onSnapshot(snap => {
+                document.getElementById('totalCampaigns').innerText = snap.size;
+            });
+
+            db.collection('transactions').where('status', '==', 'pending').onSnapshot(snap => {
+                let deposits = [];
+                let withdrawals = [];
+                
+                snap.forEach(doc => {
+                    let data = doc.data();
+                    data.docId = doc.id;
+                    if(data.type === 'deposit') deposits.push(data);
+                    if(data.type === 'withdraw') withdrawals.push(data);
+                });
+
+                document.getElementById('pendingDepositsCount').innerText = deposits.length;
+                document.getElementById('pendingWithdrawalsCount').innerText = withdrawals.length;
+
+                renderDeposits(deposits);
+                renderWithdrawals(withdrawals);
+            });
+        }
+
+        // --- Render Lists ---
+        function renderWithdrawals(data) {
+            const container = document.getElementById('withdrawList');
+            if(data.length === 0) {
+                container.innerHTML = `<div style="text-align: center; padding: 40px 0; color: var(--text-muted);"><i class="fa-solid fa-check-double" style="font-size: 32px; margin-bottom: 10px; color: var(--success); opacity:0.5;"></i><br><b>কোনো পেন্ডিং উইথড্র নেই</b></div>`;
+                return;
+            }
+
+            let html = '';
+            data.forEach(req => {
+                html += `
+                    <div class="req-card">
+                        <div class="req-header">
+                            <span class="req-id">ID: ${req.trxId || 'N/A'}</span>
+                            <span class="req-amount">৳${formatMoney(req.amount)}</span>
+                        </div>
+                        <div class="req-info"><span>User ID:</span> <b style="font-family: monospace;">${req.userId || 'N/A'}</b></div>
+                        <div class="req-info"><span>Method:</span> <b style="text-transform: uppercase; color: ${req.method==='bkash'?'var(--bkash-pink)':'var(--nagad-orange)'};">${req.method || 'Unknown'}</b></div>
+                        <div class="req-info"><span>Number:</span> <b>${req.number || 'N/A'}</b></div>
+                        
+                        <div class="action-btns">
+                            <button class="btn-act btn-approve" onclick="approveWithdraw('${req.docId}', '${req.userId}', ${req.amount})"><i class="fa-solid fa-check"></i> পেমেন্ট সম্পন্ন</button>
+                            <button class="btn-act btn-reject" onclick="rejectWithdraw('${req.docId}', '${req.userId}', ${req.amount})"><i class="fa-solid fa-xmark"></i> বাতিল করুন</button>
+                        </div>
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+        }
+
+        function renderDeposits(data) {
+            const container = document.getElementById('depositList');
+            if(data.length === 0) {
+                container.innerHTML = `<div style="text-align: center; padding: 40px 0; color: var(--text-muted);"><i class="fa-solid fa-check-double" style="font-size: 32px; margin-bottom: 10px; color: var(--success); opacity:0.5;"></i><br><b>কোনো পেন্ডিং ডিপোজিট নেই</b></div>`;
+                return;
+            }
+
+            let html = '';
+            data.forEach(req => {
+                html += `
+                    <div class="req-card">
+                        <div class="req-header">
+                            <span class="req-id">SYS ID: ${req.trxId || 'N/A'}</span>
+                            <span class="req-amount success">৳${formatMoney(req.amount)}</span>
+                        </div>
+                        <div class="req-info"><span>User ID:</span> <b style="font-family: monospace;">${req.userId || 'N/A'}</b></div>
+                        <div class="req-info"><span>User TrxID:</span> <b style="color: var(--bkash-pink); font-family: monospace; background:#FFF0F5; padding:2px 6px; border-radius:4px;">${req.userProvidedTrxId || 'N/A'}</b></div>
+                        
+                        <div class="action-btns">
+                            <button class="btn-act btn-approve" onclick="approveDeposit('${req.docId}', '${req.userId}', ${req.amount})"><i class="fa-solid fa-check"></i> ব্যালেন্স যোগ</button>
+                            <button class="btn-act btn-reject" onclick="rejectDeposit('${req.docId}')"><i class="fa-solid fa-xmark"></i> বাতিল</button>
+                        </div>
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+        }
+
+        function renderUserList(snapshot) {
+            const container = document.getElementById('userList');
+            if (snapshot.empty) {
+                container.innerHTML = `<div style="text-align: center; padding: 40px 0; color: var(--text-muted);"><b>কোনো ইউজার পাওয়া যায়নি</b></div>`;
+                return;
+            }
+
+            let html = '';
+            snapshot.forEach(doc => {
+                const user = doc.data();
+                const userName = user.first_name || 'Unknown User';
+                const avatarContent = user.photo_url ? `<img src="${user.photo_url}">` : `<i class="fa-solid fa-user"></i>`;
+                
+                html += `
+                    <div class="user-card">
+                        <div class="user-profile">
+                            <div class="user-avatar">${avatarContent}</div>
+                            <div>
+                                <div class="user-name">${userName}</div>
+                                <div class="user-id">ID: ${user.userId || 'N/A'}</div>
+                            </div>
+                        </div>
+                        <div class="user-balances">
+                            <div class="bal-badge bal-earn">E: ৳${formatMoney(user.earningBalance)}</div><br>
+                            <div class="bal-badge bal-dep">D: ৳${formatMoney(user.depositBalance)}</div>
+                        </div>
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+        }
+
+        // --- Action Logics (With Robust Try-Catch Error Handling) ---
+
+        async function approveWithdraw(docId, userId, amount) {
+            Swal.fire({
+                title: 'পেমেন্ট সম্পন্ন?',
+                text: `আপনি কি নিশ্চিত যে ৳${amount} পেমেন্ট করে দিয়েছেন?`,
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonColor: '#00d26a',
+                cancelButtonColor: '#8E8E93',
+                confirmButtonText: 'হ্যাঁ, করেছি'
+            }).then(async (result) => {
+                if (result.isConfirmed) {
+                    Swal.fire({ title: "প্রসেসিং...", text: "দয়া করে অপেক্ষা করুন", allowOutsideClick: false, didOpen: () => { Swal.showLoading(); }});
+                    try {
+                        await db.collection('transactions').doc(docId).update({ status: 'approved' });
+                        Swal.fire('সফল!', 'উইথড্র সাকসেস করা হয়েছে।', 'success');
+                    } catch(error) {
+                        Swal.fire('সমস্যা!', 'সার্ভারে আপডেট করা যায়নি। Error: ' + error.message, 'error');
+                    }
+                }
+            });
+        }
+
+        async function rejectWithdraw(docId, userId, amount) {
+            Swal.fire({
+                title: 'বাতিল করবেন?',
+                text: `টাকা রিফান্ড হয়ে ইউজারের আর্নিং ব্যালেন্সে ফেরত যাবে।`,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#FF3B30',
+                cancelButtonColor: '#8E8E93',
+                confirmButtonText: 'হ্যাঁ, বাতিল করুন'
+            }).then(async (result) => {
+                if (result.isConfirmed) {
+                    Swal.fire({ title: "প্রসেসিং...", allowOutsideClick: false, didOpen: () => { Swal.showLoading(); }});
+                    try {
+                        const batch = db.batch();
+                        const trxRef = db.collection('transactions').doc(docId);
+                        const userRef = db.collection('users').doc(userId);
+
+                        batch.update(trxRef, { status: 'rejected' });
+                        batch.update(userRef, { earningBalance: firebase.firestore.FieldValue.increment(Number(amount)) });
+                        
+                        await batch.commit();
+                        Swal.fire('বাতিলকৃত!', 'উইথড্র বাতিল এবং টাকা রিফান্ড করা হয়েছে।', 'success');
+                    } catch(error) {
+                        Swal.fire('সমস্যা!', 'সার্ভারে আপডেট করা যায়নি। Error: ' + error.message, 'error');
+                    }
+                }
+            });
+        }
+
+        async function approveDeposit(docId, userId, amount) {
+            Swal.fire({
+                title: 'ব্যালেন্স অ্যাড করবেন?',
+                text: `৳${amount} ইউজারের ডিপোজিট ব্যালেন্সে যোগ হবে।`,
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonColor: '#00d26a',
+                cancelButtonColor: '#8E8E93',
+                confirmButtonText: 'হ্যাঁ, যোগ করুন'
+            }).then(async (result) => {
+                if (result.isConfirmed) {
+                    Swal.fire({ title: "প্রসেসিং...", allowOutsideClick: false, didOpen: () => { Swal.showLoading(); }});
+                    try {
+                        const batch = db.batch();
+                        const trxRef = db.collection('transactions').doc(docId);
+                        const userRef = db.collection('users').doc(userId);
+
+                        batch.update(trxRef, { status: 'approved' });
+                        batch.update(userRef, { depositBalance: firebase.firestore.FieldValue.increment(Number(amount)) });
+                        
+                        await batch.commit();
+                        Swal.fire('সফল!', 'ব্যালেন্স সফলভাবে যোগ করা হয়েছে।', 'success');
+                    } catch (error) {
+                        Swal.fire('সমস্যা!', 'সার্ভারে আপডেট করা যায়নি। Error: ' + error.message, 'error');
+                    }
+                }
+            });
+        }
+
+        async function rejectDeposit(docId) {
+            Swal.fire({
+                title: 'বাতিল করবেন?',
+                text: `এই ডিপোজিট রিকোয়েস্টটি বাতিল করা হবে।`,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#FF3B30',
+                cancelButtonColor: '#8E8E93',
+                confirmButtonText: 'হ্যাঁ, বাতিল করুন'
+            }).then(async (result) => {
+                if (result.isConfirmed) {
+                    Swal.fire({ title: "প্রসেসিং...", allowOutsideClick: false, didOpen: () => { Swal.showLoading(); }});
+                    try {
+                        await db.collection('transactions').doc(docId).update({ status: 'rejected' });
+                        Swal.fire('বাতিলকৃত!', 'ডিপোজিট রিকোয়েস্ট বাতিল করা হয়েছে।', 'success');
+                    } catch(error) {
+                        Swal.fire('সমস্যা!', 'সার্ভারে আপডেট করা যায়নি। Error: ' + error.message, 'error');
+                    }
+                }
+            });
+        }
+    </script>
+</body>
+</html>
